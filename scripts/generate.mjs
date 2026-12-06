@@ -17,7 +17,9 @@ const configPath = path.join(__dirname, "..", "config.json");
 const projectsPath = path.join(rootDir, "projects.json");
 
 const API = "https://api.github.com";
-const { GITHUB_TOKEN } = loadEnvFile(path.join(rootDir, ".env"));
+// `.env` fills in anything not already set; CI supplies GITHUB_TOKEN directly.
+loadEnvFile(path.join(rootDir, ".env"));
+const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 
 // Shared palette lib + data, served by the favicon-creator repo
 // (raw.githubusercontent.com like a CDN). The files are IIFEs that assign

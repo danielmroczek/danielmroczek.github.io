@@ -142,6 +142,20 @@ and softer recommendations (e.g. a missing `id="icon"` marker — see the format
 favicons that break rendering, so you'll be reminded when a project's favicon drifts from the
 format.
 
+## Automated regeneration
+
+`.github/workflows/regenerate-projects.yml` rebuilds `projects.json` from the live GitHub API
+and commits the result only when it changed:
+
+- **Daily** at 04:17 UTC (`schedule`).
+- **On demand** via *Actions → Regenerate projects → Run workflow*, or
+  `gh workflow run regenerate-projects.yml`.
+
+The workflow authenticates with the built-in `GITHUB_TOKEN` (`contents: write`) and fails
+before committing if `tests/check.mjs` rejects the generated data. Solitary pushes to the
+project repositories cannot trigger a workflow in this repository — the daily run (or a manual
+dispatch) is what picks them up.
+
 ## Setup
 
 To run this website locally (development):
