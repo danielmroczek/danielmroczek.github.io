@@ -51,8 +51,10 @@ The generator:
 1. Fetches all non-fork, non-archived repositories for the configured owner.
 2. Excludes repos listed under `ignoredProjects`, plus the owner's own `<owner>.github.io`
    site and the special profile repo (named after the owner).
-3. Resolves each repo's Pages URL (`https://<owner>.github.io/<name>`) as its demo `href`;
-   repos without Pages become repository-only cards (no demo link).
+3. Resolves each repo's demo URL in order: curated `overrides.<repo>.href`, then the repo's
+   declared "Homepage" link (primary source — also covers sites hosted elsewhere, e.g. a
+   separate `<project>.github.io` account), then its GitHub Pages site; repos with none
+   become repository-only cards.
 4. Builds each project's tags from the repo's GitHub topics plus any curated `overrides`.
 5. Downloads each project's `favicon.svg` and extracts the gradient + icon into `projects.json`,
   normalizing the stroke width of stroked shapes to one flat *rendered* line weight (wrapper

@@ -80,6 +80,22 @@ async function fetchPagesUrl(owner, repoName) {
   return pages?.html_url ?? null;
 }
 
+/**
+ * Demo URL declared in the repo's "Homepage" field, when it is a real link.
+ * Covers projects published outside the repo's own Pages site (e.g. deployed
+ * to a separate `<project>.github.io` account, where the Pages API 404s).
+ */
+function homepageUrl(repo) {
+  const value = String(repo.homepage ?? "").trim();
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Fetch topics for a repo (empty array when none). */
 async function fetchTopics(owner, repoName) {
   const topics = await githubRequest(
@@ -154,7 +170,12 @@ export async function generate({ config, skipFaviconDownload = false } = {}) {
   for (const repo of sourceProjects) {
     const ov = overrides[repo.name] ?? {};
     const overrideHref = typeof ov.href === "string" ? ov.href.trim() : "";
-    const href = overrideHref || (await fetchPagesUrl(owner, repo.name));
+    // The repo's declared homepage is the primary source (it also covers sites
+    // hosted outside the repo's own Pages site); GitHub Pages is the fallback.
+    const href =
+      overrideHref ||
+      homepageUrl(repo) ||
+      (await fetchPagesUrl(owner, repo.name));
     const topics = await fetchTopics(owner, repo.name);
 
     const tags = Array.from(new Set([...(ov.tags ?? []), ...topics]));
