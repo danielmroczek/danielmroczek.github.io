@@ -1,8 +1,16 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { rootDir, defaultTmpDir, downloadFavicons, extractFaviconDataFromFiles } from "./lib/favicon.mjs";
+import {
+  rootDir,
+  defaultTmpDir,
+  downloadFavicons,
+  extractFaviconDataFromFiles,
+  resolveStrokeNormalization,
+  buildSkipNormalizationSet,
+} from "./lib/favicon.mjs";
 
 const projectsPath = path.join(rootDir, "projects.json");
+const configPath = path.join(rootDir, "config.json");
 const tmpDir = defaultTmpDir;
 
 /**
@@ -24,6 +32,16 @@ async function main() {
   const rawProjects = await fs.readFile(projectsPath, "utf8");
   const projects = JSON.parse(rawProjects);
 
+  // ADR 0006: the CLI honors the same strokeNormalization block as the full
+  // generator, so `--extract-only` can't silently fall back to defaults.
+  let config = {};
+  try {
+    config = JSON.parse(await fs.readFile(configPath, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    console.warn("No config.json found — using stroke normalization defaults.");
+  }
+
   if (!extractOnly) {
     console.log("\nDownloading favicons...");
     await downloadFavicons(projects, { tmpDir });
@@ -31,7 +49,11 @@ async function main() {
 
   if (!downloadOnly) {
     console.log("\nExtracting favicon data...");
-    await extractFaviconDataFromFiles(projects, { tmpDir });
+    await extractFaviconDataFromFiles(projects, {
+      tmpDir,
+      strokeNormalization: resolveStrokeNormalization(config),
+      skipNormalization: buildSkipNormalizationSet(config.overrides),
+    });
 
     // Remove old image/imageAlt fields
     for (const project of projects) {

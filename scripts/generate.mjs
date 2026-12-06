@@ -1,7 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { rootDir, downloadFavicons, extractFaviconDataFromFiles } from "./lib/favicon.mjs";
+import {
+  rootDir,
+  downloadFavicons,
+  extractFaviconDataFromFiles,
+  resolveStrokeNormalization,
+  buildSkipNormalizationSet,
+} from "./lib/favicon.mjs";
 import { loadEnvFile } from "./lib/loadEnv.mjs";
 import { importWindowGlobalFromUrl } from "./lib/remote-iife.mjs";
 
@@ -120,6 +126,7 @@ export async function generate({ config, skipFaviconDownload = false } = {}) {
   const overrides = config.overrides ?? {};
   const include = config.include ?? {};
   const sort = config.sort ?? "pushed";
+  const strokeNormalization = resolveStrokeNormalization(config);
 
   // Shared palette lib (favicon-creator) draws placeholder gradients for
   // projects whose favicon has none. Must be loaded even when the favicon
@@ -194,7 +201,10 @@ export async function generate({ config, skipFaviconDownload = false } = {}) {
     console.log("\nSkipping favicon download (reusing SVGs in tmp/).");
   }
   console.log("\nExtracting favicon data...");
-  await extractFaviconDataFromFiles(projects);
+  await extractFaviconDataFromFiles(projects, {
+    strokeNormalization,
+    skipNormalization: buildSkipNormalizationSet(overrides),
+  });
 
   // Placeholder gradients (CONTEXT.md "Placeholder Gradient"): any project
   // left without a gradient after extraction gets a color pair drawn by the

@@ -3,6 +3,10 @@
   "ignoredProjects": [],
   "include": {},
   "sort": "pushed",
+  "strokeNormalization": {
+    "enabled": true,
+    "target": 1.5
+  },
   "overrides": {
     "drum-pad": {
       "title": "Drumpad",

@@ -8,6 +8,45 @@ export const rootDir = path.resolve(__dirname, "..", "..");
 
 export const defaultTmpDir = path.join(rootDir, "tmp");
 
+/**
+ * Stroke-width normalization defaults (ADR 0006). All stroke-based shapes in
+ * an extracted icon get a single flat `stroke-width` so thumbnails rendered at
+ * 128px look consistent regardless of the width declared in the source
+ * favicon. Per-project escape hatch: `overrides.<repo>.strokeNormalize: false`
+ * in config.json leaves that favicon untouched.
+ * Fill-only icons (no stroke anywhere) are never modified.
+ */
+export const strokeNormalizationDefaults = {
+  enabled: true,
+  target: 1.5,
+};
+
+/** Merge a config's `strokeNormalization` block over the defaults. */
+export function resolveStrokeNormalization(config) {
+  return {
+    ...strokeNormalizationDefaults,
+    ...(config?.strokeNormalization ?? {}),
+  };
+}
+
+/**
+ * Repo names (last URL segment) whose icons must stay unmodified, derived from
+ * `overrides.<repo>.strokeNormalize: false`. Keyed by repo name — the same key
+ * `overrides` uses — never by display title.
+ */
+export function buildSkipNormalizationSet(overrides) {
+  return new Set(
+    Object.entries(overrides ?? {})
+      .filter(([, ov]) => ov?.strokeNormalize === false)
+      .map(([repoName]) => repoName)
+  );
+}
+
+/** Repo name (last path segment) of a project, e.g. "drum-pad". */
+function repoNameOf(project) {
+  return String(project.repo ?? "").replace(/\/+$/, "").split("/").pop();
+}
+
 const slugify = (value) =>
   String(value ?? "")
     .trim()
@@ -122,7 +161,7 @@ function gradientDirectionToCSS(x1, y1, x2, y2) {
  * Extract gradient CSS and icon SVG snippet from an SVG favicon string.
  * Returns { gradientCSS, iconSvg }.
  */
-function extractFaviconData(svgText) {
+function extractFaviconData(svgText, { strokeNormalization = strokeNormalizationDefaults } = {}) {
   // Parse CSS variables from <style> blocks
   const styleBlocks = [...svgText.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)]
     .map((m) => m[1])
@@ -197,9 +236,28 @@ function extractFaviconData(svgText) {
 
   // Extract icon SVG (everything except background rect and defs/style),
   // independent of whether a gradient was found.
-  let iconSvg = extractIconSvg(svgText, vars);
+  let iconSvg = extractIconSvg(svgText, vars, { strokeNormalization });
 
   return { gradientCSS, iconSvg };
+}
+
+/**
+ * Product of all `scale(...)` factors in a list of transform strings.
+ * Returns 1 when no scale is present or when a non-uniform scale makes a
+ * single rendered stroke width impossible.
+ */
+function transformScale(transforms) {
+  let scale = 1;
+  for (const transform of transforms) {
+    for (const match of transform.matchAll(/scale\(\s*([^)]*)\)/g)) {
+      const [sx, sy = sx] = match[1].trim().split(/[\s,]+/).map(Number);
+      if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx === 0 || Math.abs(sx - sy) > 1e-6) {
+        return 1;
+      }
+      scale *= sx;
+    }
+  }
+  return scale;
 }
 
 /**
@@ -207,7 +265,7 @@ function extractFaviconData(svgText) {
  * Removes: <defs>, <style>, background <rect>, and the outer <svg>.
  * Normalizes fill/stroke to white.
  */
-function extractIconSvg(svgText, vars) {
+function extractIconSvg(svgText, vars, { strokeNormalization = strokeNormalizationDefaults } = {}) {
   // Remove XML declaration
   let content = svgText.replace(/<\?xml[^?]*\?>\s*/g, "");
 
@@ -388,6 +446,11 @@ function extractIconSvg(svgText, vars) {
     content = content.replaceAll(`var(${varName})`, value);
   }
 
+  // Cumulative scale of the wrapper transforms. A nested <svg> viewBox can
+  // scale the artwork, and that scale multiplies the rendered stroke width —
+  // compensate when normalizing so the on-screen weight stays uniform.
+  const wrapperScale = transformScale(wrapperTransforms);
+
   // Wrap content in a <g> with the captured transform(s) from nested <svg>
   // wrappers, so content keeps its original position/size (e.g. reaction-time
   // icon inside a 24x24 viewBox scaled to 26x26 at x=3,y=3).
@@ -398,6 +461,22 @@ function extractIconSvg(svgText, vars) {
 
   // Final whitespace cleanup
   content = content.replace(/\n\s*\n/g, "\n").trim();
+
+  // ADR 0006: normalize stroke-width on every stroked shape to one flat
+  // target value (units of the 32px canvas). Source favicons declare the
+  // width either as a presentation attribute or inside style="...", so both
+  // forms are rewritten. Wrapper scaling is compensated so the rendered
+  // weight matches the target. Skipped entirely when the extracted content
+  // has no stroke at all (fill-only icons) or when disabled.
+  const hasStroke =
+    /(?:\bstroke="(?!none")|(?:^|[;"\s])stroke\s*:\s*(?!none))/i.test(content);
+  if (strokeNormalization.enabled !== false && hasStroke) {
+    const target = Number(strokeNormalization.target) || strokeNormalizationDefaults.target;
+    const shapeTarget = Number((target / wrapperScale).toFixed(4));
+    content = content
+      .replace(/\bstroke-width="[^"]*"/g, `stroke-width="${shapeTarget}"`)
+      .replace(/(stroke-width\s*:\s*)[\d.]+/g, `$1${shapeTarget}`);
+  }
 
   return content || null;
 }
@@ -447,8 +526,18 @@ export async function downloadFavicons(projects, { owner, tmpDir = defaultTmpDir
 
 // ── Extract ──────────────────────────────────────────────────────────────────
 
-/** Read tmpDir SVGs and set gradientCSS/iconSvg on each project (mutates projects). */
-export async function extractFaviconDataFromFiles(projects, { tmpDir = defaultTmpDir } = {}) {
+/**
+ * Read tmpDir SVGs and set gradientCSS/iconSvg on each project (mutates projects).
+ * Options:
+ *   - tmpDir: where downloaded favicon SVGs live.
+ *   - strokeNormalization: { enabled, target } (ADR 0006); falls back to defaults.
+ *   - skipNormalization: Set of repo names (see buildSkipNormalizationSet)
+ *     whose icons must stay unmodified.
+ */
+export async function extractFaviconDataFromFiles(
+  projects,
+  { tmpDir = defaultTmpDir, strokeNormalization = strokeNormalizationDefaults, skipNormalization = new Set() } = {}
+) {
   let extracted = 0;
   let skipped = 0;
 
@@ -456,10 +545,19 @@ export async function extractFaviconDataFromFiles(projects, { tmpDir = defaultTm
     const title = String(project.title ?? "").trim();
     const slug = slugify(title);
     const svgPath = path.join(tmpDir, `${slug}.svg`);
+    const repoName = repoNameOf(project);
 
     try {
       const svgText = await fs.readFile(svgPath, "utf8");
-      const { gradientCSS, iconSvg } = extractFaviconData(svgText);
+      const skip =
+        (repoName && skipNormalization.has(repoName)) ||
+        skipNormalization.has(slug);
+      const normalization = skip
+        ? { ...strokeNormalization, enabled: false }
+        : strokeNormalization;
+      const { gradientCSS, iconSvg } = extractFaviconData(svgText, {
+        strokeNormalization: normalization,
+      });
 
       if (gradientCSS) {
         project.gradientCSS = gradientCSS;

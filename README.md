@@ -54,7 +54,10 @@ The generator:
 3. Resolves each repo's Pages URL (`https://<owner>.github.io/<name>`) as its demo `href`;
    repos without Pages become repository-only cards (no demo link).
 4. Builds each project's tags from the repo's GitHub topics plus any curated `overrides`.
-5. Downloads each project's `favicon.svg` and extracts the gradient + icon into `projects.json`.
+5. Downloads each project's `favicon.svg` and extracts the gradient + icon into `projects.json`,
+  normalizing the stroke width of stroked shapes to one flat *rendered* line weight (wrapper
+  scaling from nested SVGs is compensated) so card icons look consistent at thumbnail size
+  (ADR [0006](docs/adr/0006-normalized-stroke-width-project-thumbnails.md)).
 6. Applies a placeholder gradient (shared palette lib, seeded by repo, shades 400–900) to
   projects whose favicon had none.
 7. Defaults to sorting by `pushed_at` (most recent first).
@@ -81,6 +84,10 @@ works against the public API without it. `.env` is gitignored.
   "ignoredProjects": [],               // exact repo names to exclude
   "include": {},                       // (reserved) opt back into default exclusions
   "sort": "pushed",                    // "pushed" | "created" | "full_name" | "size"
+  "strokeNormalization": {             // flat stroke-width baked during extraction (ADR 0006)
+    "enabled": true,
+    "target": 1.5
+  },
   "overrides": {
     "drum-pad": {                      // key = repo name
       "title": "Drumpad",              // optional curated display title
@@ -89,7 +96,8 @@ works against the public API without it. `.env` is gitignored.
       "href": "https://...",           // optional explicit demo URL
       "favicon": "https://.../x.svg",  // optional explicit favicon URL
       "iconSvg": "<path .../>",        // optional override icon (wins over extracted one)
-      "gradientCSS": "linear-gradient(...)" // optional override gradient
+      "gradientCSS": "linear-gradient(...)", // optional override gradient
+      "strokeNormalize": false         // optional: keep this favicon's original stroke-widths
     }
   }
 }
@@ -106,6 +114,9 @@ It reads `projects.json`, downloads SVG favicons, and extracts gradient + icon d
 
 - `--download-only` — download favicons to `tmp/` without extracting data
 - `--extract-only` — extract data from existing SVGs in `tmp/` without downloading
+
+Both extraction paths read the `strokeNormalization` block and per-repo
+`strokeNormalize: false` overrides from `config.json`.
 
 Without flags, it does both (download then extract). Prefer `scripts/generate.mjs` for normal
 use — it regenerates the whole file including favicons.

@@ -73,3 +73,10 @@ URL and clamped to shades 400–900 so white card content stays legible.
 Marked with a `placeholderGradient` flag, which also gates the first-letter fallback in the UI.
 _Avoid_: Fallback gradient, default gradient, random background
 
+**Normalized Stroke Width**:
+The flat `stroke-width` (default `1.5`, tuned in `config.json` →
+`strokeNormalization`) the generator bakes onto every stroked shape while
+extracting favicon data, so card icons share one visual line weight at
+thumbnail size (ADR `0006`). Fill-only icons and per-project
+`strokeNormalize: false` overrides are left untouched.
+_Avoid_: Stroke normalization config, thick/thin stroke tuning
