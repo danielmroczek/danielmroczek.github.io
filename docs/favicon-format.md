@@ -16,6 +16,15 @@ An SVG, 32×32, with this structure:
 
 ```xml
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- OPTIONAL: machine-readable icon metadata (see rule 9) -->
+  <metadata xmlns:fc="https://danielmroczek.github.io/favicon-creator">
+    <fc:iconFamily>lucide</fc:iconFamily>
+    <fc:iconName>arrow-right</fc:iconName>
+    <fc:gradientStart>#33691e</fc:gradientStart>
+    <fc:gradientEnd>#558b2f</fc:gradientEnd>
+    <fc:iconColor>#fff</fc:iconColor>
+  </metadata>
+
   <!-- OPTIONAL: one linear gradient for the card background -->
   <defs>
     <linearGradient id="gradient" x1="15%" y1="15%" x2="85%" y2="85%">
@@ -93,6 +102,21 @@ An SVG, 32×32, with this structure:
    Without a marker the extractor falls back to its legacy heuristic (everything except the
    background rect and defs) so existing favicons keep working — but a marked `id="icon"`
    is the only way to be explicit about what shows up on the card.
+9. **Optional `<metadata>` element.** A `<metadata>` child of the root `<svg>` may carry
+   icon genesis info as namespaced XML elements (`fc:` prefix, namespace
+   `https://danielmroczek.github.io/favicon-creator`). Five fields are always emitted
+   (`iconFamily`, `iconName`, `gradientStart`, `gradientEnd`, `iconColor`). Eight
+   additional edit-state fields (`gradientAngle`, `borderRadius`, `strokeWidth`,
+   `strokeLinecap`, `iconX`, `iconY`, `iconSize`,
+   `iconRotation`) are emitted only when they differ from the UI defaults
+   (see ADR 0007 for the default table; `fc:absoluteStrokeWidth` was removed
+   in 2026-10 when stroke width became always absolute; `fc:gradientAngle`
+   uses user-facing degrees where 0° — the default — is the classic
+   top-left → bottom-right diagonal). The extractor ignores
+   `<metadata>` — it
+   is purely informational (audit, provenance, future re-loading) and has no
+   effect on rendering. If present, it should be the first child of `<svg>`,
+   before `<defs>`.
 
 ## Allowed variations
 
@@ -112,7 +136,7 @@ the canonical rules above for anything new.
 Given a favicon it:
 
 1. Reads the optional `<linearGradient>` and turns it into `gradientCSS`.
-2. Removes `<defs>`, `<style>`, the background `<rect>`, and the outer `<svg>` wrapper.
+2. Removes `<defs>`, `<style>`, `<metadata>`, the background `<rect>`, and the outer `<svg>` wrapper.
 3. **If an element with `id="icon"` exists, uses that element alone** (dropping the `id`,
    since `iconSvg` isn't used as a fragment in HTML). Otherwise keeps the remainder as-is.
 4. Normalizes the remaining shape(s)' fill/stroke to white.

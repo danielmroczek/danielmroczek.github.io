@@ -80,3 +80,12 @@ extracting favicon data, so card icons share one visual line weight at
 thumbnail size (ADR `0006`). Fill-only icons and per-project
 `strokeNormalize: false` overrides are left untouched.
 _Avoid_: Stroke normalization config, thick/thin stroke tuning
+
+**Icon Metadata**:
+An optional `<metadata>` element in a canonical favicon carrying namespaced
+XML children (`fc:` prefix) with icon genesis and edit-state information.
+Five fields are always emitted (`iconFamily`, `iconName`, `gradientStart`,
+`gradientEnd`, `iconColor`); eight conditional fields are emitted only when
+non-default. Informational — not a round-trip contract (ADR `0007`).
+_Avoid_: Favicon metadata, SVG metadata, icon info
+

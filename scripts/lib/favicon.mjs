@@ -272,6 +272,9 @@ function extractIconSvg(svgText, vars, { strokeNormalization = strokeNormalizati
   // Remove <defs>...</defs>
   content = content.replace(/<defs[\s\S]*?<\/defs>/g, "");
 
+  // Remove <metadata>...</metadata> (informational only — ADR 0007)
+  content = content.replace(/<metadata[\s\S]*?<\/metadata>/g, "");
+
   // Remove <style>...</style>
   content = content.replace(/<style[\s\S]*?<\/style>/g, "");
 
