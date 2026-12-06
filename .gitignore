@@ -2,3 +2,5 @@
 tmp
 .scratch
 .playwright-mcp
+projects.json
+_site

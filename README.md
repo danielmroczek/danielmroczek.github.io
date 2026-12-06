@@ -16,9 +16,11 @@ scheme follows the user's system preference automatically (light/dark via `prefe
 the accent color is customized through `--pico-primary-*` variables. All extra styles are layout-only
 (grid, spacing, card hover); no component styles are overridden.
 
-Projects are rendered into the grid by Alpine from [`projects.json`](projects.json) (title,
+Projects are rendered into the grid by Alpine from `projects.json` (title,
 description, href, repo, tags, gradientCSS, iconSvg). `projects.json` is **generated**, not
-hand-edited — see [Regenerating projects.json](#regenerating-projectsjson) below. Each project
+hand-edited and **not committed** — it is rebuilt from the live GitHub account on every site
+deployment (see [Automated build & deploy](#automated-build--deploy)) and can be produced
+locally with `node scripts/generate.mjs`. Each project
 card displays a gradient thumbnail extracted from the project's SVG favicon — the gradient
 background and icon are baked into `projects.json` at build time by the generator.
 Projects whose favicon carries no gradient get a **placeholder gradient** instead: a colorful
@@ -142,26 +144,30 @@ and softer recommendations (e.g. a missing `id="icon"` marker — see the format
 favicons that break rendering, so you'll be reminded when a project's favicon drifts from the
 format.
 
-## Automated regeneration
+## Automated build & deploy
 
-`.github/workflows/regenerate-projects.yml` rebuilds `projects.json` from the live GitHub API
-and commits the result only when it changed:
+`.github/workflows/build-and-deploy.yml` builds and publishes the site to GitHub Pages:
 
-- **Daily** at 04:17 UTC (`schedule`).
-- **On demand** via *Actions → Regenerate projects → Run workflow*, or
-  `gh workflow run regenerate-projects.yml`.
+- **Daily** at 04:17 UTC (`schedule`) — refreshes the project data.
+- **On every push** to `main` (`push`).
+- **On demand** via *Actions → Build and deploy site → Run workflow*, or
+  `gh workflow run build-and-deploy.yml`.
 
-The workflow authenticates with the built-in `GITHUB_TOKEN` (`contents: write`) and fails
-before committing if `tests/check.mjs` rejects the generated data. Solitary pushes to the
-project repositories cannot trigger a workflow in this repository — the daily run (or a manual
-dispatch) is what picks them up.
+Each run executes `scripts/generate.mjs` with the built-in `GITHUB_TOKEN`, validates the
+result with `tests/check.mjs`, copies the site (including the freshly generated
+`projects.json`) into an artifact and deploys it. Nothing is committed: `projects.json` is
+git-ignored and exists only in the deployed artifact (and locally after a manual run).
+
+The repository's Pages source must be **GitHub Actions** (*Settings → Pages → Source*), not a
+branch. Pushes to the individual project repositories cannot trigger a workflow here — the
+daily run (or a manual dispatch) is what picks them up.
 
 ## Setup
 
 To run this website locally (development):
 
 1. Clone the repository
-2. Navigate to the project directory
+2. Generate the data: `node scripts/generate.mjs` (writes the git-ignored `projects.json`)
 3. Serve the directory over HTTP (required, since `fetch("projects.json")` is blocked on `file://`
    pages), for example: `python -m http.server`
 4. Open `http://localhost:8000` in your browser
@@ -170,8 +176,8 @@ To run this website locally (development):
 
 ## Checks
 
-A zero-dependency sanity check validates the structure of `projects.json` and the tag-filter
-logic. Run it with Node:
+A zero-dependency sanity check validates the structure of the generated `projects.json` and the
+tag-filter logic. Generate the file first, then run it with Node:
 
 ```
 node tests/check.mjs
