@@ -564,7 +564,11 @@ export async function extractFaviconDataFromFiles(
 
       if (gradientCSS) {
         project.gradientCSS = gradientCSS;
+        delete project.placeholderGradient;
         console.log(`  GRADIENT ${slug}: ${gradientCSS}`);
+      } else if (project.placeholderGradient) {
+        // The CLI can't recompute palette placeholders, so never drop one.
+        console.warn(`  NO GRADIENT ${slug} (keeping placeholder gradient)`);
       } else {
         delete project.gradientCSS;
         console.warn(`  NO GRADIENT ${slug}`);
